@@ -59,12 +59,50 @@ public sealed class StoreFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ProductShippingUsesCheckoutRulesAndValidatesQuantity()
+    {
+        using var client = _factory.CreateClient();
+        const string shipping = "/api/v1/products/headset-volt-h7/shipping";
+        var one = await client.GetFromJsonAsync<ProductShippingQuote>(shipping + "?postalCode=01001-000&quantity=1");
+        Assert.NotNull(one);
+        Assert.Equal("01001000", one.PostalCode);
+        Assert.Equal(24.90m, one.Shipping);
+        Assert.True(one.Simulated);
+        var four = await client.GetFromJsonAsync<ProductShippingQuote>(shipping + "?postalCode=69005070&quantity=4");
+        Assert.NotNull(four);
+        Assert.Equal(0m, four.Shipping);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(shipping + "?postalCode=ABC&quantity=1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(shipping + "?postalCode=01001000&quantity=99")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CatalogExtensionKeepsGamingAsTheFocus()
+    {
+        using var client = _factory.CreateClient();
+        var catalog = await client.GetFromJsonAsync<ProductPage>("/api/v1/products?pageSize=24");
+        Assert.NotNull(catalog);
+        Assert.Equal(17, catalog.Total);
+        Assert.Equal(3, catalog.Items.Count(item => item.CategorySlug == "colecionaveis"));
+        Assert.Contains(catalog.Items, item => item.Condition == "refurbished");
+        Assert.All(catalog.Items, item => Assert.False(string.IsNullOrWhiteSpace(item.Details)));
+        foreach (var image in catalog.Items.SelectMany(item => item.Images))
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(image)).StatusCode);
+    }
+
+    [Fact]
     public async Task CheckoutUpdatesStockAndPreservesOrderOnReplay()
     {
         using var client = _factory.CreateClient();
         var origin = await client.GetFromJsonAsync<ProductResponse>("/api/v1/products/headset-volt-h7");
         Assert.NotNull(origin);
+        const string reviews = "/api/v1/products/headset-volt-h7/reviews";
+        var comment = new ProductReviewInput(5, "Confortável e com bom microfone.");
+        var samples = (await client.GetFromJsonAsync<ProductReviewResponse[]>(reviews))!;
+        Assert.NotEmpty(samples);
+        Assert.All(samples, review => Assert.True(review.IsDemo));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(reviews, comment)).StatusCode);
         await Register(client, "cliente");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(reviews, comment)).StatusCode);
         var denied = await client.GetAsync($"/api/v1/admin/inventory/{origin.Id}");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         var cart = await client.PutAsJsonAsync($"/api/v1/cart/items/{origin.Id}", new { quantity = 2 });
@@ -87,9 +125,17 @@ public sealed class StoreFlowTests : IAsyncLifetime
         var updated = (await client.GetFromJsonAsync<ProductResponse>("/api/v1/products/headset-volt-h7"))!;
         Assert.Equal(origin.Stock - 2, updated.Stock);
         Assert.Empty((await client.GetFromJsonAsync<CartResponse>("/api/v1/cart"))!.Items);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(reviews, comment)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(reviews, comment)).StatusCode);
+        var listed = (await client.GetFromJsonAsync<ProductReviewResponse[]>(reviews))!;
+        var published = Assert.Single(listed, review => !review.IsDemo);
+        Assert.Equal(samples, listed.Where(review => review.IsDemo));
+        Assert.Equal(comment.Comment, published.Comment);
+        Assert.Equal(5, published.Rating);
 
         using var other = _factory.CreateClient();
         await Register(other, "outro");
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsJsonAsync(reviews, comment)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/v1/orders/{order.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/v1/orders/{order.Id}/payment")).StatusCode);
     }

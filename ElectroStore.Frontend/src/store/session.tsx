@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { Platform } from 'react-native';
+import { beginLoading } from '@/api/activity';
 import { ApiError, request, setBearer } from '@/api/client';
 import type { Cart, CartItem, LoginInput, MergeResult, Product, RegisterInput, Session, User } from '@/api/types';
 
@@ -82,6 +83,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
   async function mergeGuest(items: CartItem[], owner: User) {
     if (!items.length) return fetchCart(owner);
     try {
+      // O carrinho local só é apagado depois que a API confirma a sincronização.
       const merged = await request<MergeResult>('/cart/merge', {
         method: 'POST', body: { items: items.map((item) => ({ productId: item.product.id, quantity: item.quantity })) },
       });
@@ -101,6 +103,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     let active = true;
+    const finish = beginLoading();
     async function restore() {
       const items = await readGuest();
       if (!active) return;
@@ -116,10 +119,11 @@ export function StoreProvider({ children }: PropsWithChildren) {
         if (error instanceof ApiError && error.status === 401) await saveToken(null).catch(() => undefined);
       } finally {
         if (active) setReady(true);
+        finish();
       }
     }
     void restore();
-    return () => { active = false; };
+    return () => { active = false; finish(); };
   }, []);
 
   async function authenticate(path: string, input: LoginInput | RegisterInput) {
@@ -153,6 +157,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
 
     pending.current = true;
     setBusy(true);
+    const finish = beginLoading();
     try {
       if (user) {
         const path = '/cart/items/' + product.id;
@@ -174,6 +179,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
     } finally {
       pending.current = false;
       setBusy(false);
+      finish();
     }
   }
 

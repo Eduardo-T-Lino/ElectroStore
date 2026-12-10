@@ -16,6 +16,7 @@ public sealed class StoreDb(DbContextOptions<StoreDb> options) : DbContext(optio
     public DbSet<StoreUser> Users => Set<StoreUser>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
     public DbSet<CartLine> CartLines => Set<CartLine>();
     public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<Order> Orders => Set<Order>();
@@ -39,8 +40,17 @@ public sealed class StoreDb(DbContextOptions<StoreDb> options) : DbContext(optio
             product.HasOne<Category>().WithMany().HasForeignKey(x => x.CategorySlug).OnDelete(DeleteBehavior.Restrict);
             product.Property(x => x.Price).HasPrecision(12, 2);
             product.Property(x => x.CompareAtPrice).HasPrecision(12, 2);
+            product.Property(x => x.Condition).HasDefaultValue("unspecified");
             StoreJson(product.Property(x => x.Images));
             StoreJson(product.Property(x => x.Specifications));
+        });
+        model.Entity<ProductReview>(review =>
+        {
+            review.HasIndex(x => new { x.ProductId, x.UserId }).IsUnique();
+            review.HasIndex(x => new { x.ProductId, x.CreatedAt });
+            review.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId);
+            review.HasOne<StoreUser>().WithMany().HasForeignKey(x => x.UserId);
+            review.Property(x => x.CreatedAt).HasConversion(x => x.UtcDateTime.Ticks, x => new DateTimeOffset(x, TimeSpan.Zero));
         });
         model.Entity<CartLine>(line =>
         {

@@ -8,6 +8,8 @@ public sealed class Product
     public required string Name { get; set; }
     public required string Brand { get; set; }
     public required string Description { get; set; }
+    public string? Details { get; set; }
+    public string Condition { get; set; } = "unspecified";
     public required string CategorySlug { get; set; }
     public decimal Price { get; set; }
     public decimal? CompareAtPrice { get; set; }

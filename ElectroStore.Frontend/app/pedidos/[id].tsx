@@ -46,7 +46,7 @@ export default function OrderPage() {
 }
 
 const styles = StyleSheet.create({
-  frame: { maxWidth: 820, gap: 12, paddingTop: 24 },
+  frame: { gap: 12, paddingTop: 24 },
   confirmed: { flexDirection: 'row', gap: 7, alignItems: 'center' },
   approved: { color: color.success, fontFamily: font.bold },
   panel: { backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: 13, padding: 14, gap: 9 },

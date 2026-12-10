@@ -1,16 +1,16 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Action, Copy } from '@/ui/components';
 import { color, font } from '@/ui/theme';
 
-export function Quantity({ value, max, disabled, change, name }: {
-  value: number; max: number; disabled?: boolean; change: (value: number) => void; name?: string;
+export function Quantity({ value, max, disabled, change, name, style }: {
+  value: number; max: number; disabled?: boolean; change: (value: number) => void; name?: string; style?: StyleProp<ViewStyle>;
 }) {
   const suffix = name ? ' de ' + name : '';
-  return <View style={styles.quantity}>
-    <Action variant="quiet" compact icon="remove" accessibilityLabel={'Diminuir quantidade' + suffix}
+  return <View style={[styles.quantity, style]}>
+    <Action variant="quiet" compact momentary icon="remove" accessibilityLabel={'Diminuir quantidade' + suffix}
       disabled={disabled || value <= 1} onPress={() => change(value - 1)} />
     <Copy style={styles.number} accessibilityLiveRegion="polite">{value}</Copy>
-    <Action variant="quiet" compact icon="add" accessibilityLabel={'Aumentar quantidade' + suffix}
+    <Action variant="quiet" compact momentary icon="add" accessibilityLabel={'Aumentar quantidade' + suffix}
       disabled={disabled || value >= max} onPress={() => change(value + 1)} />
   </View>;
 }

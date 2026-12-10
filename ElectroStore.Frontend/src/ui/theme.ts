@@ -1,4 +1,4 @@
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 
 export const color = {
   background: '#09090b',
@@ -28,6 +28,11 @@ export function useLayout() {
   return { width, desktop: width >= 960, tablet: width >= 680, padding: width < 680 ? 18 : 32 };
 }
 
+export function useCatalogColumns() {
+  const { desktop, tablet, width } = useLayout();
+  return { columns: desktop ? 3 : width >= (Platform.OS === 'web' ? 390 : 360) ? 2 : 1, gap: tablet ? 16 : 11 };
+}
+
 export function money(amount: number) {
   return new Intl.NumberFormat('pt-BR', { currency: 'BRL', style: 'currency' }).format(amount);
 }
@@ -40,4 +45,5 @@ export const departments = [
   { slug: 'hardware', name: 'Hardware', icon: 'layers-outline' },
   { slug: 'consoles', name: 'Consoles', icon: 'game-controller-outline' },
   { slug: 'audio', name: 'Áudio', icon: 'headset-outline' },
+  { slug: 'colecionaveis', name: 'Colecionáveis', icon: 'cube-outline' },
 ] as const;

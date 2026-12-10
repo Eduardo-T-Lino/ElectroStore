@@ -25,7 +25,7 @@ export default function Help() {
 }
 
 const styles = StyleSheet.create({
-  frame: { maxWidth: 805, gap: 12, paddingTop: 24 },
+  frame: { gap: 12, paddingTop: 24 },
   card: { gap: 5, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface, borderRadius: 10, padding: 14 },
   question: { color: color.text, fontFamily: font.bold },
 });

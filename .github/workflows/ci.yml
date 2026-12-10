@@ -34,8 +34,10 @@ jobs:
         run: |
           curl --fail --silent --show-error http://127.0.0.1:5080/health
           curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:8081/openapi/v1.json | jq -e '.paths["/api/v1/orders"]' >/dev/null
-          curl --fail --silent --show-error http://127.0.0.1:8081/api/v1/products | jq -e '.total == 9' >/dev/null
-          curl --fail --silent --show-error http://127.0.0.1:8081/api/v1/categories | jq -e 'length == 7' >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8081/api/v1/products | jq -e '.total == 17' >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8081/api/v1/categories | jq -e 'length == 8 and any(.[]; .slug == "colecionaveis")' >/dev/null
+          curl --fail --silent --show-error 'http://127.0.0.1:8081/api/v1/products/headset-volt-h7/shipping?postalCode=01001000&quantity=4' | jq -e '.shipping == 0 and .simulated' >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8081/api/v1/products/headset-volt-h7/reviews | jq -e 'type == "array"' >/dev/null
           docker compose exec -T redis redis-cli EXISTS electrostore:categories:v1 | grep -x 1
           curl --fail --silent --show-error http://127.0.0.1:8081/media/headset-1.webp -o /dev/null
           curl --fail --silent --show-error http://127.0.0.1:8081/produtos/pc-gamer-voltx -o /dev/null

@@ -4,9 +4,11 @@ import Head from 'expo-router/head';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { beginLoading } from '@/api/activity';
 import { ApiError, assetUrl, request } from '@/api/client';
-import type { CartItem, Order, PaymentMethod, Totals } from '@/api/types';
+import type { Order, PaymentMethod, Product, Totals } from '@/api/types';
 import { Quantity } from '@/cart/Quantity';
+import { RemovedItems, removedSnapshot, useRemovedItems } from '@/cart/RemovedItems';
 import { useStore } from '@/store/session';
 import { Footer } from '@/ui/chrome';
 import { Action, Copy, ErrorText, Field, Frame, Loading, Photo, RouteAction, Screen, State, Title } from '@/ui/components';
@@ -15,6 +17,12 @@ import { color, font, money, useLayout } from '@/ui/theme';
 type Quote = { key: string; totals?: Totals; error?: string };
 
 export default function CartPage() {
+  const { user } = useStore();
+  const owner = user?.id ?? 'guest';
+  return <CartContent key={owner} owner={owner} />;
+}
+
+function CartContent({ owner }: { owner: string }) {
   const router = useRouter();
   const { desktop } = useLayout();
   const { user, cart, ready, busy, cartError, mergePending, retryMerge, refreshCart, changeQuantity, notify } = useStore();
@@ -25,7 +33,13 @@ export default function CartPage() {
   const [attempt, setAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
-  const [removed, setRemoved] = useState<CartItem>();
+  const removed = useRemovedItems(owner);
+  const [restoring, setRestoring] = useState<string>();
+  const restoreRequest = useRef<AbortController | null>(null);
+  const currentCart = useRef({ cart, changeQuantity });
+  useEffect(() => { currentCart.current = { cart, changeQuantity }; }, [cart, changeQuantity]);
+  useEffect(() => () => restoreRequest.current?.abort(), []);
+  const activeIds = new Set(cart.items.map(({ product }) => product.id));
   const checkoutLock = useRef(false);
   const available = cart.items.length > 0 && cart.items.every((item) => item.available);
   const quoteKey = user && available ? JSON.stringify([
@@ -46,11 +60,44 @@ export default function CartPage() {
   const current = quote?.key === quoteKey ? quote : undefined;
   const totals = current?.totals;
 
+  function saveRemoved(items: typeof removed.items) {
+    void removed.save(items).catch(() => notify('O histórico de itens removidos não pôde ser salvo neste dispositivo.'));
+  }
+
+  async function restoreItem(item: (typeof removed.items)[number]) {
+    if (restoreRequest.current || activeIds.has(item.id) || busy || submitting) return;
+    const controller = new AbortController();
+    restoreRequest.current = controller;
+    setRestoring(item.id);
+    setCheckoutError('');
+    try {
+      const product = await request<Product>('/products/' + encodeURIComponent(item.slug), { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (product.id !== item.id || product.stock < 1) {
+        notify('Este produto está indisponível no momento.');
+        return;
+      }
+      const latest = currentCart.current;
+      if (latest.cart.items.some((line) => line.product.id === item.id)) return;
+      const quantity = Math.min(item.quantity, product.stock);
+      if (await latest.changeQuantity(product, quantity)) {
+        saveRemoved(removed.items.filter(({ id }) => id !== item.id));
+        notify(quantity < item.quantity ? 'O produto voltou ao carrinho com a quantidade disponível.' : 'O produto voltou ao carrinho.');
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) notify((error as Error).message);
+    } finally {
+      restoreRequest.current = null;
+      if (!controller.signal.aborted) setRestoring(undefined);
+    }
+  }
+
   async function checkout() {
     if (!totals || !user || checkoutLock.current) return;
     checkoutLock.current = true;
     setSubmitting(true);
     setCheckoutError('');
+    const finish = beginLoading();
     const storageKey = 'electrostore.checkout.' + user.id;
     const payload = { method, couponCode: coupon || null, expectedTotal: totals.total };
     try {
@@ -72,6 +119,7 @@ export default function CartPage() {
     } finally {
       checkoutLock.current = false;
       setSubmitting(false);
+      finish();
     }
   }
 
@@ -85,11 +133,6 @@ export default function CartPage() {
       {mergePending && <View style={styles.warning}>
         <Copy>Os produtos deste dispositivo aguardam sincronização com a sua conta.</Copy>
         <Action label="Sincronizar carrinho" variant="secondary" onPress={retryMerge} compact disabled={busy || submitting} />
-      </View>}
-      {removed && <View style={styles.warning}>
-        <Copy>{removed.product.name} foi removido.</Copy>
-        <Action label="Desfazer remoção" variant="secondary" compact disabled={busy || submitting}
-          onPress={async () => { if (await changeQuantity(removed.product, removed.quantity)) setRemoved(undefined); }} />
       </View>}
       {ready && !cartError && !cart.items.length && <State title="Seu carrinho está vazio"
         description="Explore o catálogo e adicione os produtos que quiser comprar." icon="cart-outline">
@@ -105,17 +148,18 @@ export default function CartPage() {
               <Copy>{money(item.product.price)} por unidade</Copy>
               {!item.available && <ErrorText>Quantidade indisponível. Ajuste ou remova o item.</ErrorText>}
             </View>
-            <Quantity value={item.quantity} max={Math.min(99, item.product.stock)} disabled={busy || submitting} name={item.product.name}
+            <Quantity value={item.quantity} max={Math.min(99, item.product.stock)} disabled={busy || submitting || !!restoring} name={item.product.name}
+              style={{ alignSelf: 'center' }}
               change={(value) => {
                 setCheckoutError('');
                 void changeQuantity(item.product, Math.min(value, item.product.stock || 1));
               }} />
             <Copy style={styles.linePrice}>{money(item.quantity * item.product.price)}</Copy>
             <Action icon="trash-outline" variant="quiet" compact accessibilityLabel={'Remover ' + item.product.name}
-              disabled={busy || submitting} onPress={async () => {
+              disabled={busy || submitting || !!restoring || !removed.loaded} onPress={async () => {
                 setCheckoutError('');
                 if (await changeQuantity(item.product, 0)) {
-                  setRemoved(item);
+                  saveRemoved([removedSnapshot(item), ...removed.items.filter(({ id }) => id !== item.product.id)]);
                   notify(null);
                 }
               }} />
@@ -155,7 +199,7 @@ export default function CartPage() {
               <Copy style={styles.label}>Total</Copy><Copy style={styles.amount}>{money(totals.total)}</Copy>
             </View>}
             <Action label={submitting ? 'Confirmando…' : 'Confirmar pedido'} iconAfter="arrow-forward"
-              disabled={!totals || busy || submitting || mergePending} onPress={checkout} />
+              disabled={!totals || busy || submitting || mergePending || !!restoring} onPress={checkout} />
           </> : <>
             <Copy>Entre para usar cupons, calcular o frete e confirmar o pedido.</Copy>
             <RouteAction href="/entrar?next=carrinho" label="Entrar para finalizar" iconAfter="arrow-forward" />
@@ -163,6 +207,8 @@ export default function CartPage() {
           </>}
         </View>
       </View>}
+      {ready && <RemovedItems items={removed.items.filter(({ id }) => !activeIds.has(id))}
+        disabled={busy || submitting || !!restoring} restoring={restoring} restore={restoreItem} />}
     </Frame>
   </Screen>;
 }

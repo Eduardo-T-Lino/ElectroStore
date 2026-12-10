@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "orientation": "default",
     "userInterfaceStyle": "dark",
-    "web": { "bundler": "metro", "output": "single", "name": "ElectroStore", "lang": "pt-BR", "backgroundColor": "#09090b", "themeColor": "#09090b" },
+    "web": { "bundler": "metro", "output": "single", "name": "ElectroStore", "lang": "pt-BR", "backgroundColor": "#09090b", "themeColor": "#09090b", "favicon": "./assets/favicon.png" },
     "plugins": ["expo-router", "expo-secure-store"]
   }
 }

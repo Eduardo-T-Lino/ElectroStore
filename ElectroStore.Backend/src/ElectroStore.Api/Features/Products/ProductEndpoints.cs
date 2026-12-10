@@ -7,16 +7,16 @@ namespace ElectroStore.Api.Features.Products;
 
 public sealed record ProductResponse(Guid Id, string Slug, string Name, string Brand, string Description,
     string CategorySlug, decimal Price, decimal? CompareAtPrice, int Stock, bool Featured, string[] Images,
-    Dictionary<string, string> Specifications)
+    Dictionary<string, string> Specifications, string Condition, string? Details)
 {
     public static ProductResponse From(Product product) => new(product.Id, product.Slug, product.Name,
         product.Brand, product.Description, product.CategorySlug, product.Price, product.CompareAtPrice,
-        product.Stock, product.Featured, product.Images, product.Specifications);
+        product.Stock, product.Featured, product.Images, product.Specifications, product.Condition, product.Details);
 }
 
 public sealed record ProductInput(string Slug, string Name, string Brand, string Description, string CategorySlug,
     decimal Price, decimal? CompareAtPrice, bool Featured, bool Active, int SortOrder, string[] Images,
-    Dictionary<string, string> Specifications);
+    Dictionary<string, string> Specifications, string? Condition = null, string? Details = null);
 
 public static partial class ProductEndpoints
 {
@@ -25,6 +25,10 @@ public static partial class ProductEndpoints
         var catalog = api.MapGroup("/products").WithTags("Produtos");
         catalog.MapGet("", ListProducts.Handle).Produces<ProductPage>().ProducesValidationProblem();
         catalog.MapGet("/{slug}", GetProduct.Handle).WithName("GetProduct").Produces<ProductResponse>().ProducesProblem(404);
+        catalog.MapGet("/{slug}/shipping", QuoteProductShipping.Handle).Produces<ProductShippingQuote>()
+            .ProducesValidationProblem().ProducesProblem(404).ProducesProblem(409)
+            .WithSummary("Simula o frete por CEP para a quantidade do produto.");
+        ProductReviews.Map(catalog);
         var admin = api.MapGroup("/admin/products").RequireAuthorization("Admin").WithTags("Administração");
         admin.MapPost("", CreateProduct.Handle).Produces<ProductResponse>(201).ProducesValidationProblem().ProducesProblem(409);
         admin.MapPut("/{id:guid}", UpdateProduct.Handle).Produces<ProductResponse>().ProducesValidationProblem().ProducesProblem(404).ProducesProblem(409);
@@ -36,6 +40,10 @@ public static partial class ProductEndpoints
             return Problems.Invalid("slug", "Use um identificador com letras minúsculas, números e hífens.");
         if (!ValidText(input.Name, 120) || !ValidText(input.Brand, 80) || !ValidText(input.Description, 2000))
             return Problems.Invalid("name", "Preencha nome, marca e descrição dentro dos limites permitidos.");
+        if (input.Details is { Length: > 4000 })
+            return Problems.Invalid("details", "Use até 4.000 caracteres nos detalhes.");
+        if (input.Condition is not (null or "new" or "used" or "refurbished" or "unspecified"))
+            return Problems.Invalid("condition", "Informe uma condição válida para o produto.");
         if (!ValidMoney(input.Price) || input.Price == 0 ||
             (input.CompareAtPrice is { } previous && (!ValidMoney(previous) || previous <= input.Price)))
             return Problems.Invalid("price", "O preço deve ser positivo e menor que o preço anterior, quando informado.");
@@ -63,6 +71,8 @@ public static partial class ProductEndpoints
         product.Name = input.Name.Trim();
         product.Brand = input.Brand.Trim();
         product.Description = input.Description.Trim();
+        if (input.Details is not null) product.Details = input.Details.Trim() is { Length: > 0 } details ? details : null;
+        if (input.Condition is not null) product.Condition = input.Condition;
         product.CategorySlug = input.CategorySlug;
         product.Price = input.Price;
         product.CompareAtPrice = input.CompareAtPrice;

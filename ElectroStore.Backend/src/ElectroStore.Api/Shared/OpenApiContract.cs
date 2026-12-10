@@ -10,7 +10,7 @@ internal sealed class OpenApiContract : IOpenApiDocumentTransformer
     {
         document.Info.Title = "ElectroStore API";
         document.Info.Version = "v1";
-        document.Info.Description = "Catálogo, conta, carrinho e pedidos com pagamento simulado.";
+        document.Info.Description = "Catálogo, frete simulado, avaliações de compradores, conta, carrinho e pedidos com pagamento simulado.";
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
         document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme

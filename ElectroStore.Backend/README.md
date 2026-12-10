@@ -10,7 +10,10 @@ Base `/api/v1`. Swagger em `/docs`. A sessão web usa cookie HTTP-only. Clientes
 | --- | --- | --- |
 | Público | GET /categories | Lista de departamentos |
 | Público | GET /products | Busca, filtros e paginação |
-| Público | GET /products/{slug} | Detalhes, imagens e especificações |
+| Público | GET /products/{slug} | Descrição, condição, imagens e especificações |
+| Público | GET /products/{slug}/shipping | Simulação por CEP e quantidade |
+| Público | GET /products/{slug}/reviews | Até 30 avaliações recentes e exemplos em modo de demonstração |
+| Comprador | POST /products/{slug}/reviews | Avaliação única do produto comprado |
 | Público | POST /auth/register, /auth/login | Inicia sessão |
 | Sessão opcional | POST /auth/logout | Revoga a sessão e remove o cookie |
 | Cliente | GET /users/me, PUT /users/me/address | Consulta de perfil e edição de endereço |
@@ -30,6 +33,12 @@ Base `/api/v1`. Swagger em `/docs`. A sessão web usa cookie HTTP-only. Clientes
 Para criar a conta administrativa local, preencha `ELECTROSTORE_ADMIN_EMAIL` e `ELECTROSTORE_ADMIN_PASSWORD` no `.env` antes de subir a API. A senha deve ter pelo menos 12 caracteres. Um registro existente com o mesmo e-mail nunca é promovido pelo bootstrap. Produtos novos entram com estoque zero e podem ser ativados no catálogo quando estiverem prontos.
 
 ### Checkout e erros
+
+Em `GET /products/{slug}/shipping?postalCode=01001-000&quantity=2`, a API valida o CEP e o estoque. O frete nacional simulado é de R$ 24,90 e fica grátis a partir de R$ 999 em produtos, antes do desconto. O checkout recalcula o valor para o carrinho inteiro.
+
+Em `POST /products/{slug}/reviews`, envie `rating` (1 a 5) e `comment` (10 a 1.000 caracteres). A API exige um pedido aprovado da própria conta contendo o produto. A resposta pública inclui nome de usuário, nota, comentário e data. Para cadastrar ou editar produtos, use `details` para a descrição longa e `condition` com `new`, `used`, `refurbished` ou `unspecified`. Omitir esses campos na edição preserva seus valores. Enviar `details` vazio limpa a descrição longa.
+
+O campo `isDemo` identifica opiniões fictícias servidas exclusivamente em desenvolvimento com `Seed:Demo` ativo. Elas vêm de `Infrastructure/DemoProductReviews.cs` e ficam fora das avaliações persistidas e da média de compradores.
 
 `POST /orders/quote` recebe `couponCode` opcional. A confirmação recebe `requestKey` (UUID), `method` (`pix` ou `card`), `couponCode` e `expectedTotal`. Após falha de comunicação, reenvie o mesmo corpo com a mesma chave. Se o preço ou item mudar, recalcule e confirme novamente. A API usa 400 para validação, 401 para sessão ausente ou vencida, 403 para autorização insuficiente, 404 para recurso indisponível, 409 para conflitos e 429 para excesso de tentativas de autenticação.
 

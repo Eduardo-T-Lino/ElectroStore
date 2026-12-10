@@ -6,6 +6,8 @@ export type Product = {
   name: string;
   brand: string;
   description: string;
+  details?: string | null;
+  condition?: 'new' | 'used' | 'refurbished' | 'unspecified';
   categorySlug: string;
   price: number;
   compareAtPrice: number | null;
@@ -16,6 +18,8 @@ export type Product = {
 };
 
 export type ProductPage = { items: Product[]; total: number; page: number; pageSize: number };
+export type ShippingQuote = { postalCode: string; quantity: number; subtotal: number; shipping: number; simulated: boolean };
+export type ProductReview = { id: string; author: string; rating: number; comment: string; createdAt: string; isDemo?: boolean };
 
 export type Address = {
   postalCode: string;
