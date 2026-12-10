@@ -1,0 +1,31 @@
+name: Publicar imagens de release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 150
+      - name: Validar a imagem da loja
+        run: curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:8081/api/v1/products | jq -e '.total == 9'
+      - name: Publicar API e frontend no GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          registry=ghcr.io/${GITHUB_REPOSITORY,,}
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag electrostore-api "$registry/api:$GITHUB_REF_NAME"
+          docker tag electrostore-web "$registry/web:$GITHUB_REF_NAME"
+          docker push "$registry/api:$GITHUB_REF_NAME"
+          docker push "$registry/web:$GITHUB_REF_NAME"
+      - if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down -v

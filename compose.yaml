@@ -1,0 +1,58 @@
+name: electrostore
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-electrostore}
+      POSTGRES_USER: ${POSTGRES_USER:-electrostore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-electrostore_local_db}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./ElectroStore.Backend
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 8080
+      Database__Provider: PostgreSQL
+      Database__MigrateOnStartup: "true"
+      ConnectionStrings__Store: Host=postgres;Port=5432;Database=${POSTGRES_DB:-electrostore};Username=${POSTGRES_USER:-electrostore};Password=${POSTGRES_PASSWORD:-electrostore_local_db}
+      ConnectionStrings__Redis: redis:6379,abortConnect=false,connectTimeout=1200,syncTimeout=1200
+      Auth__Key: ${ELECTROSTORE_AUTH_KEY:-electrostore-development-compose-local-signing-key}
+      Seed__Demo: ${ELECTROSTORE_SEED_DEMO:-true}
+      Seed__AdminEmail: ${ELECTROSTORE_ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${ELECTROSTORE_ADMIN_PASSWORD:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${API_PORT:-5080}:8080"
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health HTTP/1.0\r\n\r\n' >&3; grep -m1 -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 25s
+
+  web:
+    build: ./ElectroStore.Frontend
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8081}:80"
+
+volumes:
+  postgres-data:

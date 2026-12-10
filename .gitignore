@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/TestResults/
+**/node_modules/
+**/.expo/
+**/dist/
+**/coverage/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+.env
+.env.local
+.env.*.local
+!.env.example
+.tooling/
+*.log
+.DS_Store

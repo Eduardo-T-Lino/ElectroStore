@@ -1,0 +1,78 @@
+import { Link } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { assetUrl } from '@/api/client';
+import type { Product } from '@/api/types';
+import { useStore } from '@/store/session';
+import { Action, Copy, Photo } from '@/ui/components';
+import { color, departments, font, money, useLayout } from '@/ui/theme';
+
+export function Price({ product, large }: { product: Product; large?: boolean }) {
+  return <View style={styles.prices}>
+    {product.compareAtPrice != null && <Copy style={styles.previous}>{money(product.compareAtPrice)}</Copy>}
+    <Text style={[styles.price, large && styles.largePrice]}>{money(product.price)}</Text>
+  </View>;
+}
+
+export function ProductGrid({ products }: { products: Product[] }) {
+  const { desktop, tablet, width } = useLayout();
+  return <View style={[styles.grid, { gap: tablet ? 16 : 11 }]}>
+    {products.map((product) => <View key={product.id} style={{ width: desktop ? '32%' : width >= 360 ? '48.4%' : '100%' }}>
+      <ProductCard product={product} />
+    </View>)}
+  </View>;
+}
+
+function ProductCard({ product }: { product: Product }) {
+  const { cart, ready, busy, changeQuantity, notify } = useStore();
+  const [highlighted, setHighlighted] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const discount = product.compareAtPrice ? Math.round((1 - product.price / product.compareAtPrice) * 100) : 0;
+  const category = departments.find((item) => item.slug === product.categorySlug)?.name;
+  const quantity = cart.items.find((item) => item.product.id === product.id)?.quantity ?? 0;
+  async function add() {
+    if (await changeQuantity(product, quantity + 1)) notify(product.name + ' foi adicionado ao carrinho.');
+  }
+
+  return <View style={[styles.card, (highlighted || focused) && styles.cardHover]}>
+    <Link href={{ pathname: '/produtos/[slug]', params: { slug: product.slug } }} asChild>
+      <Pressable accessibilityRole="link" accessibilityLabel={'Ver detalhes de ' + product.name}
+        onHoverIn={() => setHighlighted(true)} onHoverOut={() => setHighlighted(false)}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+        <View style={styles.cardPhoto}>
+          <Photo source={{ uri: assetUrl(product.images[0]) }} style={styles.photo} resizeMode="contain"
+            accessible={false} />
+          {discount > 0 && <View style={styles.badge}><Text style={styles.badgeText}>−{discount}%</Text></View>}
+        </View>
+        <View style={styles.cardCopy}>
+          <Copy style={styles.category}>{category ?? product.brand}</Copy>
+          <Text style={styles.productName}>{product.name}</Text>
+          <Price product={product} />
+        </View>
+      </Pressable>
+    </Link>
+    <View style={styles.add}>
+      <Action icon={product.stock > 0 ? 'cart-outline' : 'time-outline'} label={product.stock > 0 ? 'Adicionar' : 'Esgotado'}
+        variant="secondary" compact disabled={!ready || busy || product.stock <= quantity} onPress={add}
+        accessibilityLabel={product.stock ? 'Adicionar ' + product.name + ' ao carrinho' : product.name + ' esgotado'} />
+    </View>
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start' },
+  card: { flex: 1, backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: 13, overflow: 'hidden' },
+  cardHover: { borderColor: color.gold },
+  cardPhoto: { backgroundColor: color.panel, aspectRatio: 1.69, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  photo: { width: '95%', height: '100%' },
+  badge: { position: 'absolute', left: 12, top: 12, borderRadius: 5, backgroundColor: color.bright, paddingHorizontal: 8, paddingVertical: 4 },
+  badgeText: { color: color.ink, fontFamily: font.bold, fontSize: 11 },
+  cardCopy: { padding: 13, gap: 3 },
+  category: { fontSize: 12, lineHeight: 16 },
+  productName: { color: color.text, fontFamily: font.bold, fontSize: 16, lineHeight: 22, minHeight: 44 },
+  prices: { minHeight: 49, justifyContent: 'flex-end' },
+  previous: { textDecorationLine: 'line-through', lineHeight: 18, fontSize: 12 },
+  price: { color: color.bright, fontFamily: font.space, fontSize: 23, lineHeight: 29 },
+  largePrice: { fontSize: 37, lineHeight: 45 },
+  add: { paddingHorizontal: 13, paddingBottom: 14, marginTop: 'auto' },
+});

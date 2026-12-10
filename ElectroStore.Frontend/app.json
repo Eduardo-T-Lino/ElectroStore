@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "ElectroStore",
+    "slug": "electrostore",
+    "scheme": "electrostore",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "web": { "bundler": "metro", "output": "single", "name": "ElectroStore", "lang": "pt-BR", "backgroundColor": "#09090b", "themeColor": "#09090b" },
+    "plugins": ["expo-router", "expo-secure-store"]
+  }
+}
